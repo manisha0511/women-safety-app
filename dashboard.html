@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Dashboard - Women Safety</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="nav">
+    <a href="index.html">Logout</a>
+  </div>
+
+  <div class="container">
+    <h2>Welcome User</h2>
+    <button id="sosBtn" class="sos">SOS</button>
+
+    <h3>Audio/Video Recording</h3>
+    <div>
+      <button id="startRec">Start Recording</button>
+      <button id="stopRec" disabled>Stop</button>
+      <video id="preview" autoplay playsinline controls style="width:320px;height:240px;"></video>
+    </div>
+  </div>
+
+<script>
+  const userId = 1; // TODO: replace with actual logged-in user ID
+
+  document.getElementById("sosBtn").onclick = () => {
+    if(!navigator.geolocation){ alert("Geolocation not supported"); return;}
+    navigator.geolocation.getCurrentPosition(async pos=>{
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      await fetch("http://localhost:8080/api/sos/send", {
+        method:"POST",
+        headers:{"Content-Type":"application/x-www-form-urlencoded"},
+        body:new URLSearchParams({userId:userId,lat:lat,lon:lon,note:"SOS from web"})
+      });
+      alert("SOS sent with location: "+lat+","+lon);
+    });
+  };
+
+  let mediaStream, mediaRecorder, chunks=[];
+  const startBtn=document.getElementById("startRec");
+  const stopBtn=document.getElementById("stopRec");
+  const preview=document.getElementById("preview");
+
+  startBtn.onclick=async ()=>{
+    try{
+      mediaStream=await navigator.mediaDevices.getUserMedia({audio:true,video:true});
+      preview.srcObject=mediaStream;
+      mediaRecorder=new MediaRecorder(mediaStream);
+      mediaRecorder.ondataavailable=e=>chunks.push(e.data);
+      mediaRecorder.onstop=async ()=>{
+        const blob=new Blob(chunks,{type:"video/webm"}); chunks=[];
+        const form=new FormData();
+        form.append("userId",userId);
+        form.append("file",blob,"recording.webm");
+        await fetch("http://localhost:8080/api/sos/uploadMedia",{method:"POST",body:form});
+        alert("Media uploaded");
+      };
+      mediaRecorder.start();
+      startBtn.disabled=true; stopBtn.disabled=false;
+    }catch(e){ alert("Error: "+e.message); }
+  };
+
+  stopBtn.onclick=()=>{
+    mediaRecorder.stop();
+    mediaStream.getTracks().forEach(t=>t.stop());
+    startBtn.disabled=false; stopBtn.disabled=true;
+  };
+</script>
+</body>
+</html>
